@@ -35,9 +35,7 @@ async function getOrderById(id) {
 ========================= */
 
 async function createOrder(orderData) {
-  const result = await ordersCollection().insertOne(
-    orderData
-  );
+  const result = await ordersCollection().insertOne(orderData);
 
   return await ordersCollection().findOne({
     _id: result.insertedId,
@@ -53,21 +51,82 @@ async function updateOrderStatus(id, status) {
     return null;
   }
 
-  const result =
-    await ordersCollection().findOneAndUpdate(
-      {
-        _id: new ObjectId(id),
+  const result = await ordersCollection().findOneAndUpdate(
+    {
+      _id: new ObjectId(id),
+    },
+    {
+      $set: {
+        status,
+        updatedAt: new Date(),
       },
-      {
-        $set: {
-          status,
-          updatedAt: new Date(),
-        },
+    },
+    {
+      returnDocument: "after",
+    }
+  );
+
+  return result;
+}
+
+/* =========================
+   UPDATE PAYMENT STATUS
+========================= */
+
+async function updatePaymentStatus(
+  id,
+  paymentStatus,
+  adminUserId = null
+) {
+  if (!ObjectId.isValid(id)) {
+    return null;
+  }
+
+  const allowedPaymentStatuses = [
+    "pending",
+    "verified",
+    "rejected",
+  ];
+
+  if (!allowedPaymentStatuses.includes(paymentStatus)) {
+    return null;
+  }
+
+  const paymentUpdate = {
+    "payment.status": paymentStatus,
+    "payment.updatedAt": new Date(),
+  };
+
+  if (paymentStatus === "verified") {
+    paymentUpdate["payment.verifiedAt"] = new Date();
+
+    if (adminUserId) {
+      paymentUpdate["payment.verifiedBy"] = String(adminUserId);
+    }
+
+    // Keep old paymentStatus field compatible
+    paymentUpdate.paymentStatus = "paid";
+  } else if (paymentStatus === "rejected") {
+    // Keep old field compatible
+    paymentUpdate.paymentStatus = "rejected";
+  } else {
+    paymentUpdate.paymentStatus = "pending";
+  }
+
+  const result = await ordersCollection().findOneAndUpdate(
+    {
+      _id: new ObjectId(id),
+    },
+    {
+      $set: {
+        ...paymentUpdate,
+        updatedAt: new Date(),
       },
-      {
-        returnDocument: "after",
-      }
-    );
+    },
+    {
+      returnDocument: "after",
+    }
+  );
 
   return result;
 }
@@ -135,6 +194,7 @@ module.exports = {
   getOrderById,
   createOrder,
   updateOrderStatus,
+  updatePaymentStatus,
   deleteOrder,
   getOrderCount,
   getTotalRevenue,

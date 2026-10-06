@@ -6,6 +6,7 @@ const {
   getOrderById,
   createOrder,
   updateOrderStatus,
+  updatePaymentStatus,
   deleteOrder,
   getOrderCount,
   getTotalRevenue,
@@ -271,16 +272,19 @@ router.get(
 router.post("/", async (req, res) => {
   try {
     const {
-      customer,
-      items,
-      subtotal,
-      deliveryCharge,
-      total,
-      paymentMethod,
-      paymentStatus,
-      shippingAddress,
-      notes,
-    } = req.body;
+  customer,
+  items,
+  subtotal,
+  deliveryCharge,
+  total,
+  paymentMethod,
+  paymentMethodName,
+  paymentStatus,
+  transactionId,
+  paymentDetails,
+  shippingAddress,
+  notes,
+} = req.body;
 
     /* =========================
        BASIC VALIDATION
@@ -376,12 +380,43 @@ router.post("/", async (req, res) => {
       total,
 
       paymentMethod:
-        paymentMethod || "cod",
+  paymentMethod || "cod",
 
-      paymentStatus:
-        paymentStatus || "pending",
+paymentStatus:
+  paymentStatus || "pending",
 
-      status: "pending",
+payment: {
+  method: paymentMethod || "cod",
+
+  methodName:
+    paymentMethodName ||
+    (paymentMethod === "cod"
+      ? "Cash on Delivery"
+      : paymentMethod || "Cash on Delivery"),
+
+  amount: total,
+
+  transactionId:
+    transactionId?.trim() || "",
+
+  status:
+    paymentStatus === "paid"
+      ? "verified"
+      : "pending",
+
+  details:
+    paymentDetails || null,
+
+  verifiedAt: null,
+
+  verifiedBy: null,
+
+  createdAt: new Date(),
+
+  updatedAt: new Date(),
+},
+
+status: "pending",
 
       shippingAddress:
         shippingAddress.trim(),
@@ -391,6 +426,34 @@ router.post("/", async (req, res) => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
+
+    /* =========================
+   PAYMENT VALIDATION
+========================= */
+
+const normalizedPaymentMethod =
+  String(paymentMethod || "cod")
+    .toLowerCase();
+
+const onlinePaymentMethods = [
+  "bkash",
+  "nagad",
+  "rocket",
+];
+
+if (
+  onlinePaymentMethods.includes(
+    normalizedPaymentMethod
+  )
+) {
+  if (!transactionId?.trim()) {
+    return res.status(400).json({
+      success: false,
+      message:
+        "Transaction ID is required for online payment.",
+    });
+  }
+}
 
     const order =
       await createOrder(orderData);
@@ -413,6 +476,77 @@ router.post("/", async (req, res) => {
     });
   }
 });
+
+/* =========================
+   UPDATE PAYMENT STATUS
+   ADMIN ONLY
+
+   pending
+   verified
+   rejected
+========================= */
+
+router.patch(
+  "/:id/payment-status",
+  authMiddleware,
+  adminMiddleware,
+  async (req, res) => {
+    try {
+      const { paymentStatus } = req.body;
+
+      const allowedPaymentStatuses = [
+        "pending",
+        "verified",
+        "rejected",
+      ];
+
+      if (
+        !allowedPaymentStatuses.includes(
+          paymentStatus
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Invalid payment status.",
+        });
+      }
+
+      const updatedOrder =
+        await updatePaymentStatus(
+          req.params.id,
+          paymentStatus,
+          req.user?.userId || null
+        );
+
+      if (!updatedOrder) {
+        return res.status(404).json({
+          success: false,
+          message:
+            "Order not found or payment status could not be updated.",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message:
+          "Payment status updated successfully.",
+        order: updatedOrder,
+      });
+    } catch (error) {
+      console.error(
+        "Update payment status error:",
+        error
+      );
+
+      return res.status(500).json({
+        success: false,
+        message:
+          "Failed to update payment status.",
+      });
+    }
+  }
+);
 
 /* =========================
    UPDATE ORDER STATUS
