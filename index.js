@@ -10,6 +10,7 @@ const productRoutes = require("./routes/productRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const wishlistRoutes = require("./routes/wishlistRoutes");
+const businessRoutes = require("./routes/businessRoutes");
 
 const app = express();
 
@@ -62,7 +63,14 @@ app.use("/api/products", productRoutes);
 // ==========================================
 
 app.use("/api/orders", orderRoutes);
+app.use("/api/business", businessRoutes);
 app.use("/api/payments", paymentRoutes);
+
+// ==========================================
+// BUSINESS ROUTES
+// ==========================================
+
+app.use("/api/business", businessRoutes);
 
 // ==========================================
 // WISHLIST ROUTES
